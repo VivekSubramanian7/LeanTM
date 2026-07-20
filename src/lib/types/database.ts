@@ -60,6 +60,8 @@ export interface WorkflowStep {
   created_at: string;
 }
 
+export type WorkflowGate = "pending" | "active" | "done";
+
 export interface Task {
   id: string;
   org_id: string;
@@ -73,6 +75,7 @@ export interface Task {
   workflow_id: string | null;
   parent_task_id: string | null;
   workflow_step_position: number | null;
+  workflow_gate: WorkflowGate | null;
   completed_at: string | null;
   created_at: string;
   updated_at: string;
