@@ -4,6 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile } from "@/lib/auth";
+import { revalidateOrgLookups } from "@/lib/data/org-lookups";
 import { canManageTasks } from "@/lib/utils/permissions";
 import type { ActionState } from "@/lib/actions/auth";
 import type { TaskState } from "@/lib/types/database";
@@ -41,6 +42,7 @@ export async function createState(
   });
   if (error) return { error: error.message };
   revalidatePath("/settings/states");
+  revalidateOrgLookups(profile.org_id);
   return {};
 }
 
@@ -59,6 +61,7 @@ export async function deleteState(stateId: string): Promise<ActionState> {
   const { error } = await supabase.from("task_states").delete().eq("id", stateId);
   if (error) return { error: error.message };
   revalidatePath("/settings/states");
+  revalidateOrgLookups(profile.org_id);
   return {};
 }
 
@@ -86,5 +89,6 @@ export async function moveState(
   await supabase.from("task_states").update({ position: b.position }).eq("id", a.id);
   await supabase.from("task_states").update({ position: a.position }).eq("id", b.id);
   revalidatePath("/settings/states");
+  revalidateOrgLookups(profile.org_id);
   return {};
 }

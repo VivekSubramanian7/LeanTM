@@ -4,6 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile } from "@/lib/auth";
+import { revalidateOrgLookups } from "@/lib/data/org-lookups";
 import { canManageTasks } from "@/lib/utils/permissions";
 import type { ActionState } from "@/lib/actions/auth";
 
@@ -29,6 +30,7 @@ export async function createClientRecord(
   });
   if (error) return { error: error.message };
   revalidatePath("/settings/clients");
+  revalidateOrgLookups(profile.org_id);
   return {};
 }
 
@@ -39,5 +41,6 @@ export async function deleteClientRecord(clientId: string): Promise<ActionState>
   const { error } = await supabase.from("clients").delete().eq("id", clientId);
   if (error) return { error: error.message };
   revalidatePath("/settings/clients");
+  revalidateOrgLookups(profile.org_id);
   return {};
 }

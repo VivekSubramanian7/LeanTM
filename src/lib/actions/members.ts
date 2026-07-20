@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentProfile } from "@/lib/auth";
+import { getCurrentProfile, invalidateProfileCache } from "@/lib/auth";
+import { revalidateOrgLookups } from "@/lib/data/org-lookups";
 import type { ActionState } from "@/lib/actions/auth";
 
 export async function setMemberActive(
@@ -21,5 +22,7 @@ export async function setMemberActive(
     .eq("id", profileId);
   if (error) return { error: error.message };
   revalidatePath("/settings/members");
+  revalidateOrgLookups(profile.org_id);
+  invalidateProfileCache(profileId);
   return {};
 }

@@ -1,10 +1,11 @@
 import { getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { getOrgTaskLookups } from "@/lib/data/org-lookups";
 import { canManageTasks } from "@/lib/utils/permissions";
 import { TaskFilters } from "@/components/tasks/task-filters";
 import { TaskTable, type TaskWithJoins } from "@/components/tasks/task-table";
 import { NewTaskDialog } from "@/components/tasks/new-task-dialog";
-import type { Client, Profile, TaskState, Workflow } from "@/lib/types/database";
+import type { Profile } from "@/lib/types/database";
 
 export const TASK_SELECT =
   "*, assignee:profiles!tasks_assignee_id_fkey(full_name), state:task_states(*), client:clients(name)";
@@ -23,17 +24,13 @@ export default async function TasksPage({
   if (params.assignee) query = query.eq("assignee_id", params.assignee);
   if (params.client) query = query.eq("client_id", params.client);
 
-  const [{ data: tasks }, { data: states }, { data: profiles }, { data: clients }, { data: workflows }] =
-    await Promise.all([
-      query,
-      supabase.from("task_states").select("*").order("position"),
-      supabase.from("profiles").select("*").eq("is_active", true),
-      supabase.from("clients").select("*").order("name"),
-      supabase.from("workflows").select("*").order("name"),
-    ]);
+  const [{ data: tasks }, lookups] = await Promise.all([
+    query,
+    getOrgTaskLookups(profile.org_id),
+  ]);
 
   const manage = canManageTasks(profile.role);
-  const assignables = ((profiles ?? []) as Profile[]).filter((p) =>
+  const assignables = (lookups.profiles as Profile[]).filter((p) =>
     profile.role === "founder"
       ? true
       : p.id === profile.id || p.admin_id === profile.id
@@ -45,23 +42,23 @@ export default async function TasksPage({
         <h1 className="text-2xl font-semibold">Tasks</h1>
         {manage && (
           <NewTaskDialog
-            states={(states ?? []) as TaskState[]}
+            states={lookups.states}
             assignables={assignables}
-            clients={(clients ?? []) as Client[]}
-            workflows={(workflows ?? []) as Workflow[]}
+            clients={lookups.clients}
+            workflows={lookups.workflows}
           />
         )}
       </div>
       <TaskFilters
-        states={(states ?? []) as TaskState[]}
-        profiles={(profiles ?? []) as Profile[]}
-        clients={(clients ?? []) as Client[]}
+        states={lookups.states}
+        profiles={lookups.profiles}
+        clients={lookups.clients}
       />
       <TaskTable
         tasks={(tasks ?? []) as unknown as TaskWithJoins[]}
-        states={(states ?? []) as TaskState[]}
+        states={lookups.states}
         assignables={assignables}
-        clients={(clients ?? []) as Client[]}
+        clients={lookups.clients}
         canManage={manage}
         currentUserId={profile.id}
       />

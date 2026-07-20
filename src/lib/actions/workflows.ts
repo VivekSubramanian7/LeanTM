@@ -4,6 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile } from "@/lib/auth";
+import { revalidateOrgLookups } from "@/lib/data/org-lookups";
 import { canManageTasks } from "@/lib/utils/permissions";
 import type { ActionState } from "@/lib/actions/auth";
 
@@ -54,6 +55,7 @@ export async function createWorkflow(
   if (stepErr) return { error: stepErr.message };
 
   revalidatePath("/workflows");
+  revalidateOrgLookups(profile.org_id);
   return {};
 }
 
@@ -64,5 +66,6 @@ export async function deleteWorkflow(workflowId: string): Promise<ActionState> {
   const { error } = await supabase.from("workflows").delete().eq("id", workflowId);
   if (error) return { error: error.message };
   revalidatePath("/workflows");
+  revalidateOrgLookups(profile.org_id);
   return {};
 }

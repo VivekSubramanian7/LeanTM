@@ -33,10 +33,11 @@ export async function proxy(request: NextRequest) {
     }
   );
 
-  // Do not run code between createServerClient and supabase.auth.getUser().
+  // Local cookie session refresh (fast). Pages still load profile via cache.
   const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    data: { session },
+  } = await supabase.auth.getSession();
+  const user = session?.user ?? null;
 
   const path = request.nextUrl.pathname;
   const isAuthPage = path === "/login" || path === "/signup";
