@@ -5,6 +5,7 @@ import { canManageTasks } from "@/lib/utils/permissions";
 import { TaskFilters } from "@/components/tasks/task-filters";
 import { TaskTable, type TaskWithJoins } from "@/components/tasks/task-table";
 import { NewTaskDialog } from "@/components/tasks/new-task-dialog";
+import { ImportCalendarDialog } from "@/components/tasks/import-calendar-dialog";
 import type { Profile } from "@/lib/types/database";
 
 export const TASK_SELECT =
@@ -41,12 +42,20 @@ export default async function TasksPage({
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Tasks</h1>
         {manage && (
-          <NewTaskDialog
-            states={lookups.states}
-            assignables={assignables}
-            clients={lookups.clients}
-            workflows={lookups.workflows}
-          />
+          <div className="flex flex-wrap gap-2">
+            <ImportCalendarDialog
+              states={lookups.states}
+              assignables={assignables}
+              clients={lookups.clients}
+              workflows={lookups.workflows}
+            />
+            <NewTaskDialog
+              states={lookups.states}
+              assignables={assignables}
+              clients={lookups.clients}
+              workflows={lookups.workflows}
+            />
+          </div>
         )}
       </div>
       <TaskFilters

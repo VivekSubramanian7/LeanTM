@@ -13,6 +13,7 @@ each agency is an isolated organization enforced by Postgres Row Level Security.
 - Sequential workflow handoff + review “request changes”
 - Founder dashboard (org-wide) and Admin dashboard (own team only)
 - Task list with filters + monthly calendar view
+- Import content-calendar PDFs (CLIENT CONTENT CALENDAR template) into tasks
 
 ## Stack
 
