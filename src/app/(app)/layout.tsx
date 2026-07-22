@@ -1,5 +1,6 @@
 import { getCurrentProfile } from "@/lib/auth";
-import { Sidebar } from "@/components/layout/sidebar";
+import { createClient } from "@/lib/supabase/server";
+import { AppShell } from "@/components/app-shell";
 
 export default async function AppLayout({
   children,
@@ -7,10 +8,21 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   const profile = await getCurrentProfile();
+  const supabase = await createClient();
+  const { data: org } = await supabase
+    .from("organizations")
+    .select("name")
+    .eq("id", profile.org_id)
+    .single();
+
   return (
-    <div className="flex min-h-screen">
-      <Sidebar role={profile.role} fullName={profile.full_name} />
-      <main className="flex-1 overflow-x-auto p-6">{children}</main>
-    </div>
+    <AppShell
+      role={profile.role}
+      fullName={profile.full_name}
+      email={profile.email}
+      orgName={org?.name ?? "Organization"}
+    >
+      {children}
+    </AppShell>
   );
 }
