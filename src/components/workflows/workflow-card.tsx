@@ -15,7 +15,7 @@ export function WorkflowCard({
   teams: Team[];
 }) {
   const teamName = (id: string | null) =>
-    teams.find((t) => t.id === id)?.name ?? "Any team";
+    teams.find((t) => t.id === id)?.name ?? "Any department";
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
@@ -35,7 +35,9 @@ export function WorkflowCard({
             <li key={s.id} className="flex gap-2">
               <span className="font-medium">{s.position + 1}.</span>
               <span className="flex-1">{s.title}</span>
-              <span className="text-muted-foreground">{teamName(s.assignee_team_id)}</span>
+              <span className="text-muted-foreground">
+                {teamName(s.assignee_team_id)}
+              </span>
               <span className="text-muted-foreground">
                 {s.due_date_offset_days === 0
                   ? "on due date"
@@ -46,6 +48,9 @@ export function WorkflowCard({
             </li>
           ))}
         </ol>
+        <p className="mt-3 text-xs text-muted-foreground">
+          These stages are the status options when a task uses this workflow.
+        </p>
       </CardContent>
     </Card>
   );

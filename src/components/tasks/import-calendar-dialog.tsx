@@ -8,7 +8,8 @@ import {
   type ImportPreviewRow,
 } from "@/lib/actions/import-calendar";
 import { matchClientByName } from "@/lib/utils/content-calendar";
-import type { Client, Profile, TaskState, Workflow } from "@/lib/types/database";
+import type { Client, Profile, TaskState } from "@/lib/types/database";
+import type { WorkflowWithSteps } from "@/lib/data/org-lookups";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -52,7 +53,7 @@ export function ImportCalendarDialog({
   states: TaskState[];
   assignables: Profile[];
   clients: Client[];
-  workflows: Workflow[];
+  workflows: WorkflowWithSteps[];
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);

@@ -32,7 +32,7 @@ export default async function MembersPage() {
 
   return (
     <div className="max-w-3xl space-y-6">
-      <h1 className="text-2xl font-semibold">Members</h1>
+      <h1 className="text-2xl font-semibold">Team Members</h1>
       <InviteForm actorRole={profile.role} admins={admins} />
       <div className="space-y-2">
         {visible.map((m) => (

@@ -54,7 +54,7 @@ export async function createWorkflow(
   const { error: stepErr } = await supabase.from("workflow_steps").insert(rows);
   if (stepErr) return { error: stepErr.message };
 
-  revalidatePath("/workflows");
+  revalidatePath("/settings/workflows");
   revalidateOrgLookups(profile.org_id);
   return {};
 }
@@ -65,7 +65,7 @@ export async function deleteWorkflow(workflowId: string): Promise<ActionState> {
   const supabase = await createClient();
   const { error } = await supabase.from("workflows").delete().eq("id", workflowId);
   if (error) return { error: error.message };
-  revalidatePath("/workflows");
+  revalidatePath("/settings/workflows");
   revalidateOrgLookups(profile.org_id);
   return {};
 }

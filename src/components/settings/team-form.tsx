@@ -13,8 +13,8 @@ export function TeamForm() {
   );
   return (
     <form action={formAction} className="flex items-end gap-3">
-      <Input name="name" placeholder="New team name" required className="max-w-xs" />
-      <Button type="submit" disabled={pending}>Create team</Button>
+      <Input name="name" placeholder="New department name" required className="max-w-xs" />
+      <Button type="submit" disabled={pending}>Create department</Button>
       {state.error && <p className="text-sm text-red-600">{state.error}</p>}
     </form>
   );

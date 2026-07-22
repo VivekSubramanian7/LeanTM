@@ -4,6 +4,7 @@ export interface Organization {
   id: string;
   name: string;
   slug: string;
+  capacity_block_overwork: boolean;
   created_at: string;
 }
 
@@ -15,6 +16,8 @@ export interface Profile {
   email: string;
   admin_id: string | null;
   is_active: boolean;
+  /** null = Unlimited */
+  max_tasks_per_day: number | null;
   created_at: string;
 }
 
@@ -39,8 +42,17 @@ export interface Client {
   org_id: string;
   name: string;
   contact_email: string | null;
+  /** One checklist item per line; copied onto tasks at create. */
+  definition_of_done: string | null;
+  /** Onboarding / brand brief for client detail. */
+  onboarding_brief: string | null;
   created_at: string;
 }
+
+export type DefinitionOfDoneItem = {
+  text: string;
+  done: boolean;
+};
 
 export interface Workflow {
   id: string;
@@ -60,21 +72,43 @@ export interface WorkflowStep {
   created_at: string;
 }
 
+/** @deprecated Legacy child-task gate; unused for new single-task stages. */
 export type WorkflowGate = "pending" | "active" | "done";
+
+export interface TaskStage {
+  id: string;
+  task_id: string;
+  workflow_step_id: string;
+  assignee_id: string | null;
+  due_date: string; // yyyy-MM-dd
+  completed_at: string | null;
+  created_at: string;
+}
 
 export interface Task {
   id: string;
   org_id: string;
   title: string;
   description: string | null;
+  caption: string | null;
+  subcopy: string | null;
+  feed: string | null;
+  notes: string | null;
+  posted_link: string | null;
+  /** Checklist from client DoD: [{ text, done }] */
+  definition_of_done: DefinitionOfDoneItem[];
   created_by: string | null;
   assignee_id: string | null;
   client_id: string | null;
   state_id: string;
   due_date: string; // yyyy-MM-dd
   workflow_id: string | null;
+  current_step_id: string | null;
+  /** @deprecated Legacy nested workflow children */
   parent_task_id: string | null;
+  /** @deprecated Legacy nested workflow children */
   workflow_step_position: number | null;
+  /** @deprecated Legacy nested workflow children */
   workflow_gate: WorkflowGate | null;
   completed_at: string | null;
   created_at: string;

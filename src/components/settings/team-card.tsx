@@ -24,7 +24,7 @@ export function TeamCard({
           className="text-red-600"
           onClick={() => deleteTeam(team.id)}
         >
-          Delete team
+          Delete department
         </Button>
       </CardHeader>
       <CardContent className="space-y-3">

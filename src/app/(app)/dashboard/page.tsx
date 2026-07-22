@@ -1,11 +1,13 @@
 import { getCurrentProfile, requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { computeKpis, computeMemberMetrics, type MetricTask } from "@/lib/utils/metrics";
+import { buildAvailableCapacityRows } from "@/lib/utils/capacity";
 import { KpiCards } from "@/components/dashboard/kpi-cards";
 import { MemberTable } from "@/components/dashboard/member-table";
+import { AvailableCapacity } from "@/components/dashboard/available-capacity";
 import type { Profile, Task, TaskState } from "@/lib/types/database";
 
-type DashTask = Task & { state: TaskState };
+type DashTask = Task & { state: TaskState | null };
 
 export default async function DashboardPage() {
   const profile = await getCurrentProfile();
@@ -13,7 +15,7 @@ export default async function DashboardPage() {
   const supabase = await createClient();
 
   const [{ data: tasks }, { data: profiles }] = await Promise.all([
-    supabase.from("tasks").select("*, state:task_states(*)"),
+    supabase.from("tasks").select("*, state:task_states(*)").is("parent_task_id", null),
     supabase.from("profiles").select("*"),
   ]);
 
@@ -27,13 +29,15 @@ export default async function DashboardPage() {
             .map((p) => p.id)
         );
 
-  const metricTasks: MetricTask[] = ((tasks ?? []) as DashTask[])
+  const dashTasks = (tasks ?? []) as DashTask[];
+
+  const metricTasks: MetricTask[] = dashTasks
     .filter((t) => t.assignee_id === null || scopeIds.has(t.assignee_id))
     .map((t) => ({
       assignee_id: t.assignee_id,
       due_date: t.due_date,
       completed_at: t.completed_at,
-      is_terminal: t.state.is_terminal,
+      is_terminal: Boolean(t.state?.is_terminal),
     }));
 
   const now = new Date();
@@ -45,9 +49,22 @@ export default async function DashboardPage() {
     all.find((p) => p.id === id)?.full_name ?? "Unknown";
 
   const today = now.toISOString().slice(0, 10);
-  const overdueTasks = ((tasks ?? []) as DashTask[])
-    .filter((t) => !t.state.is_terminal && t.due_date < today)
+  const overdueTasks = dashTasks
+    .filter((t) => t.state && !t.state.is_terminal && t.due_date < today)
     .sort((a, b) => a.due_date.localeCompare(b.due_date));
+
+  const capacityTasks = dashTasks.map((t) => ({
+    id: t.id,
+    assignee_id: t.assignee_id,
+    due_date: t.due_date,
+    is_terminal: Boolean(t.state?.is_terminal),
+  }));
+  const capacityMembers = all.filter((p) => scopeIds.has(p.id));
+  const available = buildAvailableCapacityRows(
+    capacityMembers,
+    capacityTasks,
+    today
+  );
 
   return (
     <div className="space-y-6">
@@ -55,6 +72,7 @@ export default async function DashboardPage() {
         {profile.role === "founder" ? "Company dashboard" : "Team dashboard"}
       </h1>
       <KpiCards kpis={kpis} />
+      <AvailableCapacity rows={available} />
       <section>
         <h2 className="mb-2 text-lg font-medium">Per-member performance</h2>
         <MemberTable rows={memberRows} nameOf={nameOf} />

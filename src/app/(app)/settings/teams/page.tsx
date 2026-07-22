@@ -21,7 +21,7 @@ export default async function TeamsPage() {
 
   return (
     <div className="max-w-2xl space-y-6">
-      <h1 className="text-2xl font-semibold">Teams</h1>
+      <h1 className="text-2xl font-semibold">Departments</h1>
       <TeamForm />
       <div className="space-y-4">
         {((teams ?? []) as Team[]).map((team) => {

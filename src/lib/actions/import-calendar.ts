@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile } from "@/lib/auth";
 import { canManageTasks, canAssignTo } from "@/lib/utils/permissions";
 import { calcStepDueDate } from "@/lib/utils/dates";
-import { initialGatesForSteps } from "@/lib/utils/workflow-gates";
+import { parseDefinitionOfDone } from "@/lib/utils/definition-of-done";
 import { revalidateOrgLookups } from "@/lib/data/org-lookups";
 import {
   parseContentCalendarText,
@@ -15,6 +15,7 @@ import {
   matchWorkflowByCreative,
 } from "@/lib/utils/content-calendar";
 import type { WorkflowStep } from "@/lib/types/database";
+import { checkCapacityForAssign } from "@/lib/actions/capacity-check";
 
 export type ImportPreviewRow = {
   key: string;
@@ -206,11 +207,13 @@ export async function importCalendarTasks(
 
   if (clientCreated) {
     revalidateOrgLookups(profile.org_id);
-    revalidatePath("/settings/clients");
+    revalidatePath("/clients");
   }
 
   const rowErrors: { key: string; message: string }[] = [];
   let created = 0;
+  /** Track pending assigns in this batch so capacity accounts for earlier rows. */
+  const pendingByKey = new Map<string, number>();
 
   for (const row of selected) {
     try {
@@ -218,6 +221,18 @@ export async function importCalendarTasks(
         const scopeErr = await checkAssigneeScope(profile, row.assigneeId);
         if (scopeErr) {
           rowErrors.push({ key: row.key, message: scopeErr });
+          continue;
+        }
+        const batchKey = `${row.assigneeId}:${row.dueDate}`;
+        const extraUsed = pendingByKey.get(batchKey) ?? 0;
+        const capErr = await checkCapacityForAssign({
+          orgId: profile.org_id,
+          assigneeId: row.assigneeId,
+          dueDate: row.dueDate,
+          extraUsed,
+        });
+        if (capErr) {
+          rowErrors.push({ key: row.key, message: capErr });
           continue;
         }
       }
@@ -229,18 +244,72 @@ export async function importCalendarTasks(
         continue;
       }
 
+      let definitionOfDone: { text: string; done: boolean }[] = [];
+      const { data: clientRow } = await supabase
+        .from("clients")
+        .select("definition_of_done")
+        .eq("id", clientId)
+        .maybeSingle();
+      definitionOfDone = parseDefinitionOfDone(clientRow?.definition_of_done);
+
+      let currentStepId: string | null = null;
+      let assigneeId = row.assigneeId || null;
+      let stateId = row.stateId;
+      const stageRows: {
+        workflow_step_id: string;
+        assignee_id: string | null;
+        due_date: string;
+      }[] = [];
+
+      if (row.workflowId) {
+        const { data: steps } = await supabase
+          .from("workflow_steps")
+          .select("*")
+          .eq("workflow_id", row.workflowId)
+          .order("position");
+        const workflowSteps = (steps ?? []) as WorkflowStep[];
+        if (workflowSteps.length > 0) {
+          const first = workflowSteps[0]!;
+          currentStepId = first.id;
+          for (const s of workflowSteps) {
+            stageRows.push({
+              workflow_step_id: s.id,
+              assignee_id: null,
+              due_date: calcStepDueDate(row.dueDate, s.due_date_offset_days),
+            });
+          }
+          // Import leaves stage assignees empty (2C); optional row assignee seeds first stage only.
+          if (assigneeId) {
+            stageRows[0]!.assignee_id = assigneeId;
+          } else {
+            assigneeId = null;
+          }
+          const { data: openState } = await supabase
+            .from("task_states")
+            .select("id")
+            .eq("org_id", profile.org_id)
+            .eq("is_terminal", false)
+            .order("position", { ascending: true })
+            .limit(1)
+            .maybeSingle();
+          if (openState) stateId = openState.id;
+        }
+      }
+
       const { data: task, error } = await supabase
         .from("tasks")
         .insert({
           org_id: profile.org_id,
           title: row.title,
           description: row.description || null,
+          definition_of_done: definitionOfDone,
           created_by: profile.id,
-          assignee_id: row.assigneeId || null,
+          assignee_id: assigneeId,
           client_id: clientId,
-          state_id: row.stateId,
+          state_id: stateId,
           due_date: row.dueDate,
           workflow_id: row.workflowId || null,
+          current_step_id: currentStepId,
         })
         .select()
         .single();
@@ -252,33 +321,23 @@ export async function importCalendarTasks(
         continue;
       }
 
-      if (row.workflowId) {
-        const { data: steps } = await supabase
-          .from("workflow_steps")
-          .select("*")
-          .eq("workflow_id", row.workflowId)
-          .order("position");
-        if (steps && steps.length > 0) {
-          const gates = initialGatesForSteps(steps.length);
-          const children = (steps as WorkflowStep[]).map((s, i) => ({
-            org_id: profile.org_id,
-            title: `${row.title} — ${s.title}`,
-            created_by: profile.id,
-            state_id: row.stateId,
-            client_id: clientId,
-            due_date: calcStepDueDate(row.dueDate, s.due_date_offset_days),
-            workflow_id: row.workflowId,
-            parent_task_id: task.id,
-            workflow_step_position: s.position,
-            workflow_gate: gates[i],
-          }));
-          const { error: childErr } = await supabase
-            .from("tasks")
-            .insert(children);
-          if (childErr) {
-            rowErrors.push({ key: row.key, message: childErr.message });
-            continue;
-          }
+      if (assigneeId) {
+        const batchKey = `${assigneeId}:${row.dueDate}`;
+        pendingByKey.set(batchKey, (pendingByKey.get(batchKey) ?? 0) + 1);
+      }
+
+      if (stageRows.length > 0) {
+        const { error: stageErr } = await supabase.from("task_stages").insert(
+          stageRows.map((r) => ({
+            task_id: task.id,
+            workflow_step_id: r.workflow_step_id,
+            assignee_id: r.assignee_id,
+            due_date: r.due_date,
+          }))
+        );
+        if (stageErr) {
+          rowErrors.push({ key: row.key, message: stageErr.message });
+          continue;
         }
       }
 
