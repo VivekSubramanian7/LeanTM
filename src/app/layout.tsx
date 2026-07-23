@@ -26,8 +26,17 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-theme="harbor"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem("leantm-theme");if(t==="amber")t="harbor";if(t==="harbor"||t==="graphite"||t==="green")document.documentElement.dataset.theme=t;}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body className="flex min-h-full flex-col">
         <TooltipProvider>{children}</TooltipProvider>
       </body>
