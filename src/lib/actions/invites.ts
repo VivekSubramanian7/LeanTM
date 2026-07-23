@@ -82,11 +82,15 @@ export async function inviteUser(
     };
   }
 
-  const redirectTo = `${process.env.NEXT_PUBLIC_SITE_URL}/auth/callback?next=${encodeURIComponent(
+  // Land on the client confirm page so hash tokens from invite emails are preserved
+  // (a server redirect would drop the #access_token fragment).
+  const site = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  const redirectTo = `${site}/auth/confirm?next=${encodeURIComponent(
     `/accept-invite?token=${invitation.token}`
   )}`;
   const { error: mailErr } = await admin.auth.admin.inviteUserByEmail(email, {
     redirectTo,
+    data: { lean_invite_token: invitation.token },
   });
   if (mailErr) return { error: mailErr.message };
 
@@ -132,11 +136,6 @@ export async function acceptInvite(
     data: { user },
   } = await supabase.auth.getUser();
 
-  const skipEmail = isDevSkipInviteEmail();
-  if (!user && !skipEmail) {
-    return { error: "Open the invitation link from your email first." };
-  }
-
   const admin = createAdminClient();
   const { data: inv } = await admin
     .from("invitations")
@@ -159,7 +158,8 @@ export async function acceptInvite(
     if (pwErr) return { error: pwErr.message };
     userId = user.id;
   } else {
-    // Dev skip-email path: no prior magic-link session.
+    // No Auth session yet (email link didn't establish one, or user opened the
+    // accept URL directly). Invitation token is the proof — set password via admin.
     let existingId = await findAuthUserIdByEmail(admin, inv.email);
     if (!existingId) {
       const { data: created, error: createErr } =

@@ -48,9 +48,8 @@ async function loadProfileOnce(
 export const getCurrentProfile = cache(async (): Promise<Profile> => {
   const supabase = await createClient();
   const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  const user = session?.user;
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
   const profile = await loadProfileOnce(user.id, async () => {
@@ -62,7 +61,33 @@ export const getCurrentProfile = cache(async (): Promise<Profile> => {
     return (data as Profile) ?? null;
   });
 
-  if (!profile || !profile.is_active) redirect("/login");
+  if (!profile || !profile.is_active) {
+    // Invited Auth user before password/profile completion → create-password page.
+    const inviteToken =
+      typeof user.user_metadata?.lean_invite_token === "string"
+        ? user.user_metadata.lean_invite_token
+        : null;
+    if (inviteToken) {
+      redirect(`/accept-invite?token=${inviteToken}`);
+    }
+    if (user.email) {
+      const { createAdminClient } = await import("@/lib/supabase/admin");
+      const admin = createAdminClient();
+      const { data: inv } = await admin
+        .from("invitations")
+        .select("token")
+        .ilike("email", user.email)
+        .is("accepted_at", null)
+        .gt("expires_at", new Date().toISOString())
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (inv?.token) {
+        redirect(`/accept-invite?token=${inv.token}`);
+      }
+    }
+    redirect("/login");
+  }
   return profile;
 });
 

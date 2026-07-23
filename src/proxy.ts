@@ -40,9 +40,9 @@ export async function proxy(request: NextRequest) {
   const user = session?.user ?? null;
 
   const path = request.nextUrl.pathname;
-  const isAuthPage = path === "/login" || path === "/signup";
   const isPublic =
-    isAuthPage ||
+    path === "/login" ||
+    path === "/signup" ||
     path.startsWith("/auth") ||
     path.startsWith("/accept-invite");
 
@@ -51,11 +51,10 @@ export async function proxy(request: NextRequest) {
     url.pathname = "/login";
     return NextResponse.redirect(url);
   }
-  if (user && isAuthPage) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/tasks";
-    return NextResponse.redirect(url);
-  }
+  // Do not bounce authenticated users off /login|/signup here.
+  // Invitees often have an Auth session but no profile yet; sending them to
+  // /tasks would loop through getCurrentProfile → /login. Incomplete users
+  // are routed to /accept-invite inside getCurrentProfile instead.
 
   return supabaseResponse;
 }
