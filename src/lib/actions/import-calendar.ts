@@ -59,7 +59,7 @@ async function checkAssigneeScope(
     .single();
   if (!target) return "Assignee not found";
   if (!canAssignTo(profile, target))
-    return "You can only assign tasks to your own team members";
+    return "You can only assign tasks as a founder or admin";
   return null;
 }
 

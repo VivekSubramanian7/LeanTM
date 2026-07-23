@@ -17,7 +17,6 @@ function acceptInviteUrl(token: string): string {
 const inviteSchema = z.object({
   email: z.string().email(),
   role: z.enum(["admin", "member"]),
-  adminId: z.string().uuid().optional().or(z.literal("")),
 });
 
 export async function inviteUser(
@@ -28,18 +27,12 @@ export async function inviteUser(
   const parsed = inviteSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "Enter a valid email and role" };
   const { email, role } = parsed.data;
-  let adminId = parsed.data.adminId || null;
 
-  // Permission rules
+  // Permission rules — members are org-wide; no reports-to admin link.
   if (profile.role === "member") return { error: "Not allowed" };
-  if (profile.role === "admin") {
-    if (role !== "member") return { error: "Admins can only invite team members" };
-    adminId = profile.id; // members invited by an admin always report to them
+  if (profile.role === "admin" && role !== "member") {
+    return { error: "Admins can only invite team members" };
   }
-  if (profile.role === "founder" && role === "member" && !adminId) {
-    return { error: "Choose which admin this member reports to" };
-  }
-  if (role === "admin") adminId = null;
 
   const admin = createAdminClient();
   const { data: invitation, error: invErr } = await admin
@@ -49,7 +42,7 @@ export async function inviteUser(
       email,
       role,
       invited_by: profile.id,
-      admin_id: adminId,
+      admin_id: null,
     })
     .select()
     .single();

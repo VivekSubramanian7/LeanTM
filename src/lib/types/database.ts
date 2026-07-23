@@ -42,6 +42,8 @@ export interface Client {
   org_id: string;
   name: string;
   contact_email: string | null;
+  /** Optional admin/founder responsible for this client. */
+  admin_id: string | null;
   /** One checklist item per line; copied onto tasks at create. */
   definition_of_done: string | null;
   /** Onboarding / brand brief for client detail. */
@@ -113,6 +115,19 @@ export interface Task {
   completed_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/** PNG/JPEG file attached to a task (private Storage). */
+export interface TaskAttachment {
+  id: string;
+  org_id: string;
+  task_id: string;
+  storage_path: string;
+  file_name: string;
+  mime_type: "image/png" | "image/jpeg";
+  byte_size: number;
+  created_by: string | null;
+  created_at: string;
 }
 
 export interface Invitation {

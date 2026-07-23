@@ -16,18 +16,16 @@ describe("canAssignTo", () => {
   it("founder can assign to anyone", () => {
     expect(canAssignTo(founder, { id: "m9", admin_id: "a2" })).toBe(true);
   });
-  it("admin can assign to their own members", () => {
-    expect(canAssignTo(admin, { id: "m1", admin_id: "a1" })).toBe(true);
+  it("admin can assign to any org member (no reports-to required)", () => {
+    expect(canAssignTo(admin, { id: "m1", admin_id: null })).toBe(true);
+    expect(canAssignTo(admin, { id: "m2", admin_id: "a2" })).toBe(true);
   });
   it("admin can assign to themselves", () => {
     expect(canAssignTo(admin, { id: "a1", admin_id: null })).toBe(true);
   });
-  it("admin cannot assign to another admin's members", () => {
-    expect(canAssignTo(admin, { id: "m2", admin_id: "a2" })).toBe(false);
-  });
   it("member can never assign", () => {
     expect(
-      canAssignTo({ id: "m1", role: "member" }, { id: "m1", admin_id: "a1" })
+      canAssignTo({ id: "m1", role: "member" }, { id: "m1", admin_id: null })
     ).toBe(false);
   });
 });

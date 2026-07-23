@@ -6,7 +6,7 @@ import {
   updateClientRecord,
 } from "@/lib/actions/clients";
 import type { ActionState } from "@/lib/actions/auth";
-import type { Client } from "@/lib/types/database";
+import type { Client, Profile } from "@/lib/types/database";
 import { OnboardingPdfImport } from "@/components/settings/onboarding-pdf-import";
 import { OnboardingBriefView } from "@/components/settings/onboarding-brief-view";
 import { DefinitionOfDoneEditor } from "@/components/settings/definition-of-done-editor";
@@ -15,10 +15,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
-export function ClientRow({ client }: { client: Client }) {
+export function ClientRow({
+  client,
+  admins,
+  adminName,
+}: {
+  client: Client;
+  admins: Pick<Profile, "id" | "full_name" | "role">[];
+  adminName: string | null;
+}) {
   const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(client.name);
+  const [adminId, setAdminId] = useState(client.admin_id ?? "");
   const [brief, setBrief] = useState(client.onboarding_brief ?? "");
   const [dod, setDod] = useState(client.definition_of_done ?? "");
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
@@ -43,6 +52,9 @@ export function ClientRow({ client }: { client: Client }) {
           {client.contact_email && (
             <p className="text-muted-foreground">{client.contact_email}</p>
           )}
+          {adminName && (
+            <p className="text-muted-foreground">Admin: {adminName}</p>
+          )}
           <p className="mt-1 text-xs text-muted-foreground">
             {expanded ? "Hide details" : "Show onboarding & DoD"}
           </p>
@@ -52,6 +64,7 @@ export function ClientRow({ client }: { client: Client }) {
           size="sm"
           onClick={() => {
             setName(client.name);
+            setAdminId(client.admin_id ?? "");
             setBrief(client.onboarding_brief ?? "");
             setDod(client.definition_of_done ?? "");
             setExpanded(true);
@@ -76,6 +89,10 @@ export function ClientRow({ client }: { client: Client }) {
 
       {expanded && !editing && (
         <div className="space-y-4 border-t p-4 text-sm">
+          <section className="space-y-2">
+            <h3 className="font-medium">Admin</h3>
+            <p className="text-muted-foreground">{adminName ?? "None"}</p>
+          </section>
           <section className="space-y-2">
             <h3 className="font-medium">Definition of done</h3>
             {dodLines.length > 0 ? (
@@ -129,6 +146,24 @@ export function ClientRow({ client }: { client: Client }) {
                 type="email"
                 defaultValue={client.contact_email ?? ""}
               />
+            </div>
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor={`admin-${client.id}`}>Admin (optional)</Label>
+              <select
+                id={`admin-${client.id}`}
+                name="adminId"
+                className="h-9 w-full rounded-md border px-2 text-sm"
+                value={adminId}
+                onChange={(e) => setAdminId(e.target.value)}
+              >
+                <option value="">None</option>
+                {admins.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.full_name}
+                    {a.role === "founder" ? " (founder)" : ""}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
           <DefinitionOfDoneEditor

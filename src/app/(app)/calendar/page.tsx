@@ -47,10 +47,8 @@ export default async function CalendarPage({
   const prev = format(addMonths(monthDate, -1), "yyyy-MM");
   const next = format(addMonths(monthDate, 1), "yyyy-MM");
   const manage = canManageTasks(profile.role);
-  const assignables = (lookups.profiles as Profile[]).filter((p) =>
-    profile.role === "founder"
-      ? true
-      : p.id === profile.id || p.admin_id === profile.id
+  const assignables = (lookups.profiles as Profile[]).filter(
+    (p) => profile.role === "founder" || profile.role === "admin" || p.id === profile.id
   );
   const workflowSteps: WorkflowStep[] = lookups.workflows.flatMap(
     (w) => w.steps

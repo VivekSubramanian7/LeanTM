@@ -21,11 +21,7 @@ export default async function SettingPage() {
   ]);
 
   const all = (profiles ?? []) as Profile[];
-  const visible = (
-    profile.role === "founder"
-      ? all
-      : all.filter((p) => p.admin_id === profile.id || p.id === profile.id)
-  ).filter((p) => p.is_active);
+  const visible = all.filter((p) => p.is_active);
 
   const organization = org as Organization | null;
 

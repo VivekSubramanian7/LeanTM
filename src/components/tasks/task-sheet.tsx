@@ -20,6 +20,7 @@ import {
 } from "@/components/tasks/stage-roster";
 import { StagePipeline } from "@/components/tasks/workflow-pipeline";
 import { DefinitionOfDoneChecklist } from "@/components/tasks/definition-of-done-checklist";
+import { TaskAttachments } from "@/components/tasks/task-attachments";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -164,6 +165,8 @@ export function TaskSheet({
             items={task.definition_of_done ?? []}
             canToggle={canChangeStatus}
           />
+
+          <TaskAttachments taskId={task.id} canEdit={canChangeStatus} />
 
           <div className="space-y-2">
             <Label>{isWorkflow ? "Stage" : "State"}</Label>

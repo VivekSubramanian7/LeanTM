@@ -48,17 +48,16 @@ export async function setMemberMaxTasksPerDay(
   const supabase = await createClient();
   const { data: target } = await supabase
     .from("profiles")
-    .select("id, admin_id, org_id")
+    .select("id, role, org_id")
     .eq("id", profileId)
     .single();
   if (!target || target.org_id !== profile.org_id) {
     return { error: "Member not found" };
   }
 
-  if (profile.role === "admin") {
-    const inScope =
-      target.id === profile.id || target.admin_id === profile.id;
-    if (!inScope) return { error: "Not allowed" };
+  // Admins manage anyone in the org except the founder.
+  if (profile.role === "admin" && target.role === "founder") {
+    return { error: "Not allowed" };
   }
 
   const { error } = await supabase

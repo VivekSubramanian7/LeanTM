@@ -15,7 +15,7 @@ export async function setMemberActive(
   if (profileId === profile.id) return { error: "You cannot deactivate yourself" };
 
   const supabase = await createClient();
-  // RLS restricts admins to their own members; founders to their org.
+  // RLS: founders manage anyone; admins manage non-founders in the org.
   const { error } = await supabase
     .from("profiles")
     .update({ is_active: isActive })

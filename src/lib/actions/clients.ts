@@ -18,6 +18,7 @@ import type { ActionState } from "@/lib/actions/auth";
 const clientSchema = z.object({
   name: z.string().min(1, "Client name is required"),
   contactEmail: z.string().email().optional().or(z.literal("")),
+  adminId: z.string().uuid().optional().or(z.literal("")),
   definitionOfDone: z.string().optional(),
   onboardingBrief: z.string().optional(),
 });
@@ -25,6 +26,26 @@ const clientSchema = z.object({
 const updateSchema = clientSchema.extend({
   clientId: z.string().uuid(),
 });
+
+async function resolveClientAdminId(
+  orgId: string,
+  adminId: string | null | undefined
+): Promise<{ adminId: string | null; error?: string }> {
+  if (!adminId) return { adminId: null };
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("profiles")
+    .select("id, role, org_id, is_active")
+    .eq("id", adminId)
+    .maybeSingle();
+  if (!data || data.org_id !== orgId || !data.is_active) {
+    return { adminId: null, error: "Choose a valid admin from your org" };
+  }
+  if (data.role !== "admin" && data.role !== "founder") {
+    return { adminId: null, error: "Client admin must be an admin or founder" };
+  }
+  return { adminId: data.id };
+}
 
 export type ParseOnboardingPdfResult = {
   error?: string;
@@ -86,11 +107,18 @@ export async function createClientRecord(
   const parsed = clientSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
+  const admin = await resolveClientAdminId(
+    profile.org_id,
+    parsed.data.adminId || null
+  );
+  if (admin.error) return { error: admin.error };
+
   const supabase = await createClient();
   const { error } = await supabase.from("clients").insert({
     org_id: profile.org_id,
     name: parsed.data.name,
     contact_email: parsed.data.contactEmail || null,
+    admin_id: admin.adminId,
     definition_of_done: parsed.data.definitionOfDone?.trim() || null,
     onboarding_brief: parsed.data.onboardingBrief?.trim() || null,
   });
@@ -109,12 +137,19 @@ export async function updateClientRecord(
   const parsed = updateSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
+  const admin = await resolveClientAdminId(
+    profile.org_id,
+    parsed.data.adminId || null
+  );
+  if (admin.error) return { error: admin.error };
+
   const supabase = await createClient();
   const { error } = await supabase
     .from("clients")
     .update({
       name: parsed.data.name,
       contact_email: parsed.data.contactEmail || null,
+      admin_id: admin.adminId,
       definition_of_done: parsed.data.definitionOfDone?.trim() || null,
       onboarding_brief: parsed.data.onboardingBrief?.trim() || null,
     })

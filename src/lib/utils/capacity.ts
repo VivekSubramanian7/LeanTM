@@ -1,4 +1,4 @@
-/** Capacity helpers: max open tasks relative to a day (due today + overdue). */
+/** Capacity helpers: max open work relative to a day (due today + overdue). */
 
 export type CapacityTask = {
   assignee_id: string | null;
@@ -7,10 +7,68 @@ export type CapacityTask = {
   id?: string;
 };
 
+/** Task (+ optional stages) used to expand capacity units. */
+export type CapacityTaskSource = {
+  id: string;
+  assignee_id: string | null;
+  due_date: string;
+  is_terminal: boolean;
+  workflow_id?: string | null;
+  task_stages?:
+    | {
+        id: string;
+        assignee_id: string | null;
+        due_date: string;
+        completed_at: string | null;
+      }[]
+    | null;
+};
+
 /**
- * Count unfinished (non-terminal) tasks for an assignee that are due on or
+ * Flatten tasks into capacity units.
+ * Workflow tasks: one unit per incomplete stage assignment, using that stage's due date.
+ * Non-workflow: one unit from the task assignee + task due date.
+ */
+export function expandCapacityTasks(
+  tasks: CapacityTaskSource[]
+): CapacityTask[] {
+  const out: CapacityTask[] = [];
+  for (const t of tasks) {
+    const stages = t.task_stages ?? [];
+    if (t.workflow_id && stages.length > 0) {
+      for (const s of stages) {
+        if (!s.assignee_id) continue;
+        out.push({
+          id: `${t.id}:${s.id}`,
+          assignee_id: s.assignee_id,
+          due_date: s.due_date,
+          is_terminal: t.is_terminal || Boolean(s.completed_at),
+        });
+      }
+      continue;
+    }
+    out.push({
+      id: t.id,
+      assignee_id: t.assignee_id,
+      due_date: t.due_date,
+      is_terminal: t.is_terminal,
+    });
+  }
+  return out;
+}
+
+function matchesExclude(
+  unitId: string | undefined,
+  excludeTaskId: string | undefined
+): boolean {
+  if (!excludeTaskId || !unitId) return false;
+  return unitId === excludeTaskId || unitId.startsWith(`${excludeTaskId}:`);
+}
+
+/**
+ * Count unfinished (non-terminal) work for an assignee that is due on or
  * before `day` — i.e. due today plus overdue/pending work still open.
- * Future-dated open tasks do not consume capacity for `day`.
+ * Future-dated open work does not consume capacity for `day`.
  */
 export function countUsedToday(
   tasks: CapacityTask[],
@@ -23,7 +81,7 @@ export function countUsedToday(
       t.assignee_id === assigneeId &&
       t.due_date <= day &&
       !t.is_terminal &&
-      (!excludeTaskId || t.id !== excludeTaskId)
+      !matchesExclude(t.id, excludeTaskId)
   ).length;
 }
 

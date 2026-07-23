@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { createClientRecord } from "@/lib/actions/clients";
 import type { ActionState } from "@/lib/actions/auth";
+import type { Profile } from "@/lib/types/database";
 import { OnboardingPdfImport } from "@/components/settings/onboarding-pdf-import";
 import { OnboardingBriefView } from "@/components/settings/onboarding-brief-view";
 import { DefinitionOfDoneEditor } from "@/components/settings/definition-of-done-editor";
@@ -11,7 +12,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
-export function ClientForm() {
+export function ClientForm({
+  admins,
+}: {
+  admins: Pick<Profile, "id" | "full_name" | "role">[];
+}) {
   const [name, setName] = useState("");
   const [brief, setBrief] = useState("");
   const [dod, setDod] = useState("");
@@ -58,6 +63,23 @@ export function ClientForm() {
         <div className="space-y-2">
           <Label htmlFor="contactEmail">Contact email (optional)</Label>
           <Input id="contactEmail" name="contactEmail" type="email" />
+        </div>
+        <div className="space-y-2 sm:col-span-2">
+          <Label htmlFor="adminId">Admin (optional)</Label>
+          <select
+            id="adminId"
+            name="adminId"
+            className="h-9 w-full rounded-md border px-2 text-sm"
+            defaultValue=""
+          >
+            <option value="">None</option>
+            {admins.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.full_name}
+                {a.role === "founder" ? " (founder)" : ""}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 

@@ -3,6 +3,7 @@ import {
   assertCanAssign,
   buildAvailableCapacityRows,
   countUsedToday,
+  expandCapacityTasks,
   isAtCapacity,
   remainingCapacity,
   type CapacityTask,
@@ -19,6 +20,108 @@ const tasks: CapacityTask[] = [
   { id: "6", assignee_id: "a", due_date: "2026-07-19", is_terminal: false }, // overdue pending
   { id: "7", assignee_id: "a", due_date: "2026-07-18", is_terminal: true }, // overdue done
 ];
+
+describe("expandCapacityTasks", () => {
+  it("uses stage assignee and stage due date for workflow tasks", () => {
+    const units = expandCapacityTasks([
+      {
+        id: "t1",
+        assignee_id: "a",
+        due_date: "2026-07-30",
+        is_terminal: false,
+        workflow_id: "w1",
+        task_stages: [
+          {
+            id: "s1",
+            assignee_id: "a",
+            due_date: "2026-07-21",
+            completed_at: null,
+          },
+          {
+            id: "s2",
+            assignee_id: "b",
+            due_date: "2026-07-28",
+            completed_at: null,
+          },
+        ],
+      },
+    ]);
+    expect(units).toEqual([
+      {
+        id: "t1:s1",
+        assignee_id: "a",
+        due_date: "2026-07-21",
+        is_terminal: false,
+      },
+      {
+        id: "t1:s2",
+        assignee_id: "b",
+        due_date: "2026-07-28",
+        is_terminal: false,
+      },
+    ]);
+    // Task-level due 07-30 must not load a for today; stage due 07-21 does.
+    expect(countUsedToday(units, "a", day)).toBe(1);
+    expect(countUsedToday(units, "b", day)).toBe(0);
+  });
+
+  it("ignores completed stages and falls back to task fields without workflow", () => {
+    const units = expandCapacityTasks([
+      {
+        id: "t1",
+        assignee_id: "a",
+        due_date: "2026-07-30",
+        is_terminal: false,
+        workflow_id: "w1",
+        task_stages: [
+          {
+            id: "s1",
+            assignee_id: "a",
+            due_date: "2026-07-20",
+            completed_at: "2026-07-20T12:00:00Z",
+          },
+          {
+            id: "s2",
+            assignee_id: "b",
+            due_date: day,
+            completed_at: null,
+          },
+        ],
+      },
+      {
+        id: "t2",
+        assignee_id: "a",
+        due_date: day,
+        is_terminal: false,
+        workflow_id: null,
+        task_stages: [],
+      },
+    ]);
+    expect(countUsedToday(units, "a", day)).toBe(1); // only t2
+    expect(countUsedToday(units, "b", day)).toBe(1); // s2
+  });
+
+  it("excludes all stage units for a task id", () => {
+    const units = expandCapacityTasks([
+      {
+        id: "t1",
+        assignee_id: "a",
+        due_date: "2026-07-30",
+        is_terminal: false,
+        workflow_id: "w1",
+        task_stages: [
+          {
+            id: "s1",
+            assignee_id: "a",
+            due_date: day,
+            completed_at: null,
+          },
+        ],
+      },
+    ]);
+    expect(countUsedToday(units, "a", day, "t1")).toBe(0);
+  });
+});
 
 describe("countUsedToday", () => {
   it("counts non-terminal tasks due that day plus overdue pending", () => {

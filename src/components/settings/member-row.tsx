@@ -7,11 +7,9 @@ import { Button } from "@/components/ui/button";
 
 export function MemberRow({
   member,
-  adminName,
   canManage,
 }: {
   member: Profile;
-  adminName: string | null;
   canManage: boolean;
 }) {
   return (
@@ -23,7 +21,6 @@ export function MemberRow({
       <Badge variant={member.role === "member" ? "secondary" : "default"}>
         {member.role}
       </Badge>
-      {adminName && <span className="text-muted-foreground">→ {adminName}</span>}
       {!member.is_active && <Badge variant="destructive">Inactive</Badge>}
       {canManage && (
         <Button

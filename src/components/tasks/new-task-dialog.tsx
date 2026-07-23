@@ -103,33 +103,8 @@ export function NewTaskDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="caption">Caption</Label>
-            <Textarea id="caption" name="caption" />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="subcopy">Subcopy</Label>
-            <Textarea id="subcopy" name="subcopy" />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="feed">Feed</Label>
-            <Textarea id="feed" name="feed" />
-          </div>
-          <div className="space-y-2">
             <Label htmlFor="notes">Notes (optional)</Label>
             <Textarea id="notes" name="notes" />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="postedLink">Posted link</Label>
-            <Input
-              id="postedLink"
-              name="postedLink"
-              type="url"
-              placeholder="https://"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="description">Description</Label>
-            <Textarea id="description" name="description" />
           </div>
 
           <div className="grid grid-cols-2 gap-4">
