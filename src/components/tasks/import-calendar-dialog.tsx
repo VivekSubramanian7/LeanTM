@@ -69,24 +69,34 @@ export function ImportCalendarDialog({
   const [bulkWorkflow, setBulkWorkflow] = useState("__leave__");
   const [bulkState, setBulkState] = useState("__leave__");
 
-  const includedCount = useMemo(
-    () => rows.filter((r) => r.included).length,
+  const includedRows = useMemo(
+    () => rows.filter((r) => r.included),
     [rows]
   );
+  const includedCount = includedRows.length;
+
+  const selectedErrorCount = useMemo(
+    () =>
+      includedRows.filter(
+        (r) =>
+          !isValidDueDate(r.dueDate) ||
+          !r.title.trim() ||
+          !r.clientName.trim()
+      ).length,
+    [includedRows]
+  );
+  const selectedValidCount = includedCount - selectedErrorCount;
 
   const headerClient = rows[0]?.clientName ?? "";
   const anyWillCreate = useMemo(() => {
     const names = new Set(
-      rows
-        .filter((r) => r.included)
-        .map((r) => r.clientName.trim().toLowerCase())
-        .filter(Boolean)
+      includedRows.map((r) => r.clientName.trim().toLowerCase()).filter(Boolean)
     );
     for (const n of names) {
       if (!matchClientByName(n, clients)) return true;
     }
     return false;
-  }, [rows, clients]);
+  }, [includedRows, clients]);
 
   function reset() {
     setStep("upload");
@@ -144,14 +154,39 @@ export function ImportCalendarDialog({
   }
 
   async function onAccept() {
+    if (selectedValidCount === 0) {
+      setError(
+        "Selected rows have errors. Fix the highlighted fields, then try again."
+      );
+      return;
+    }
     setPending(true);
     setError(null);
     const res = await importCalendarTasks({ rows });
     setPending(false);
-    if (res.error && (res.created ?? 0) === 0) {
+
+    const createdKeys = new Set(res.createdKeys ?? []);
+    if (createdKeys.size > 0) {
+      // Drop imported rows; keep the rest so the user can fix errors in preview.
+      setRows((prev) => prev.filter((r) => !createdKeys.has(r.key)));
+      router.refresh();
+    }
+
+    if (res.rowErrors && res.rowErrors.length > 0) {
+      setError(
+        res.created
+          ? `Imported ${res.created}. Fix the remaining highlighted rows, then import again.`
+          : (res.error ?? res.rowErrors[0]?.message ?? "Import failed")
+      );
+      return;
+    }
+
+    if (res.error) {
       setError(res.error);
       return;
     }
+
+    // All selected rows imported — leave preview.
     setOpen(false);
     reset();
     router.refresh();
@@ -429,17 +464,29 @@ export function ImportCalendarDialog({
             >
               Cancel
             </Button>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">
-                {includedCount} selected
-              </span>
-              <Button
-                type="button"
-                disabled={pending || includedCount === 0}
-                onClick={onAccept}
-              >
-                {pending ? "Importing…" : "Accept & import"}
-              </Button>
+            <div className="flex flex-col items-end gap-1">
+              {selectedErrorCount > 0 && (
+                <span className="text-xs text-orange-700">
+                  {selectedErrorCount} selected row
+                  {selectedErrorCount === 1 ? "" : "s"} with errors won’t be
+                  created — fix them here, then import again
+                </span>
+              )}
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-muted-foreground">
+                  {includedCount} selected
+                  {selectedErrorCount > 0
+                    ? ` · ${selectedValidCount} ready`
+                    : ""}
+                </span>
+                <Button
+                  type="button"
+                  disabled={pending || selectedValidCount === 0}
+                  onClick={onAccept}
+                >
+                  {pending ? "Importing…" : "Accept & import"}
+                </Button>
+              </div>
             </div>
           </div>
         )}

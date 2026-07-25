@@ -46,6 +46,8 @@ export type ParseCalendarResult = {
 export type ImportCalendarResult = {
   error?: string;
   created?: number;
+  /** Keys of rows that were created successfully */
+  createdKeys?: string[];
   clientCreated?: boolean;
   rowErrors?: { key: string; message: string }[];
 };
@@ -176,6 +178,36 @@ export async function importCalendarTasks(
   const selected = parsed.data.rows.filter((r) => r.included);
   if (selected.length === 0) return { error: "Select at least one row to import" };
 
+  // Skip selected rows that still have preview errors — do not create them.
+  const rowErrors: { key: string; message: string }[] = [];
+  const importable: typeof selected = [];
+  for (const row of selected) {
+    const messages: string[] = [];
+    if (!row.title.trim()) messages.push("Title is required");
+    if (!row.clientName.trim()) messages.push("Client name is required");
+    if (!isValidDueDate(row.dueDate)) {
+      messages.push(
+        row.dateRaw
+          ? `Set a due date (could not parse “${row.dateRaw}”)`
+          : "Set a due date before importing"
+      );
+    }
+    if (messages.length > 0) {
+      rowErrors.push({ key: row.key, message: messages[0]! });
+      continue;
+    }
+    importable.push(row);
+  }
+  if (importable.length === 0) {
+    return {
+      error:
+        "Selected rows have errors. Fix the highlighted fields, then try again.",
+      created: 0,
+      createdKeys: [],
+      rowErrors,
+    };
+  }
+
   const supabase = await createClient();
   const { data: existingClients } = await supabase
     .from("clients")
@@ -189,7 +221,7 @@ export async function importCalendarTasks(
 
   let clientCreated = false;
   const uniqueNames = [
-    ...new Set(selected.map((r) => r.clientName.trim()).filter(Boolean)),
+    ...new Set(importable.map((r) => r.clientName.trim()).filter(Boolean)),
   ];
 
   for (const name of uniqueNames) {
@@ -212,23 +244,13 @@ export async function importCalendarTasks(
     revalidatePath("/clients");
   }
 
-  const rowErrors: { key: string; message: string }[] = [];
   let created = 0;
+  const createdKeys: string[] = [];
   /** Track pending assigns in this batch so capacity accounts for earlier rows. */
   const pendingByKey = new Map<string, number>();
 
-  for (const row of selected) {
+  for (const row of importable) {
     try {
-      if (!isValidDueDate(row.dueDate)) {
-        rowErrors.push({
-          key: row.key,
-          message: row.dateRaw
-            ? `Set a due date (could not parse “${row.dateRaw}”)`
-            : "Set a due date before importing",
-        });
-        continue;
-      }
-
       if (row.assigneeId) {
         const scopeErr = await checkAssigneeScope(profile, row.assigneeId);
         if (scopeErr) {
@@ -354,6 +376,7 @@ export async function importCalendarTasks(
       }
 
       created += 1;
+      createdKeys.push(row.key);
     } catch (e) {
       rowErrors.push({
         key: row.key,
@@ -370,10 +393,11 @@ export async function importCalendarTasks(
     return {
       error: rowErrors[0]!.message,
       created: 0,
+      createdKeys,
       clientCreated,
       rowErrors,
     };
   }
 
-  return { created, clientCreated, rowErrors };
+  return { created, createdKeys, clientCreated, rowErrors };
 }
