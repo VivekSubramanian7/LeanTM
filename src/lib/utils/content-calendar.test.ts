@@ -4,8 +4,8 @@ import {
   buildTaskTitle,
   extractBriefId,
   parseContentCalendarText,
-  matchWorkflowByCreative,
   matchClientByName,
+  splitCreativeAndBrief,
 } from "./content-calendar";
 
 /** Approximate text extract from Retort Chef Mangalya August calendar PDF. */
@@ -185,19 +185,68 @@ describe("parseContentCalendarText", () => {
       title: "SM Poster — Independence Day",
     });
   });
+
+  it("parses free-form creatives (carousel, testimonial, ai, poster)", () => {
+    const intimate = `
+CLIENT CONTENT CALENDAR Client Name INTIMATE MATRIMONY Calendar Cycle
+Start Date: June 22 End Date: July 21 Content Calendar No Date Creative Brief
+1 Jun 22, 2026 SM POSTER Intimate Matrimony | Post 1 | link
+2 Jun 25, 2026 SM Carousel Intimate Matrimony | Post 2 | Iconic proposal
+3 Jun 26, 2026 TESTIMONIAL To be given by the client
+4 Jul 1, 2026 Ai Intimate Matrimony | Ai | reel link
+5 Jul 2, 2026 Carousel Intimate Matrimony| Post 4 | Connect
+6 Jul 18, 2026 poster Intimate Matrimony| Post 8 | pinterest
+Special Days
+1 July 7 Sm poster World chocolate day
+Storycat Creative
+`;
+    const { clientName, drafts, errors } = parseContentCalendarText(intimate);
+    expect(clientName).toBe("INTIMATE MATRIMONY");
+    expect(drafts).toHaveLength(7);
+    expect(drafts.map((d) => d.creative)).toEqual([
+      "SM POSTER",
+      "SM Carousel",
+      "TESTIMONIAL",
+      "Ai",
+      "Carousel",
+      "poster",
+      "Sm poster",
+    ]);
+    expect(drafts[2]).toMatchObject({
+      dueDate: "2026-06-26",
+      description: "To be given by the client",
+    });
+    // Yearless special-day dates are left empty for the user to fill in
+    expect(drafts[6]).toMatchObject({
+      dueDate: "",
+      dateRaw: "July 7",
+      description: "World chocolate day",
+    });
+    expect(errors.some((e) => /July 7/.test(e))).toBe(true);
+  });
+});
+
+describe("splitCreativeAndBrief", () => {
+  it("splits on client name and to-be-given briefs", () => {
+    expect(
+      splitCreativeAndBrief(
+        "SM Carousel Intimate Matrimony | Post 2 | x",
+        "Intimate Matrimony"
+      )
+    ).toEqual({
+      creative: "SM Carousel",
+      brief: "Intimate Matrimony | Post 2 | x",
+    });
+    expect(
+      splitCreativeAndBrief("TESTIMONIAL To be given by the client", "X")
+    ).toEqual({
+      creative: "TESTIMONIAL",
+      brief: "To be given by the client",
+    });
+  });
 });
 
 describe("match helpers", () => {
-  it("matches workflow by creative name", () => {
-    expect(
-      matchWorkflowByCreative("SM Poster", [
-        { id: "1", name: "sm poster" },
-        { id: "2", name: "MG" },
-      ])
-    ).toBe("1");
-    expect(matchWorkflowByCreative("AI Video", [{ id: "1", name: "MG" }])).toBeNull();
-  });
-
   it("matches client by name", () => {
     expect(
       matchClientByName("Retort Chef Mangalya", [

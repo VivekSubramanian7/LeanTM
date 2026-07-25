@@ -12,7 +12,7 @@ import { revalidateOrgLookups } from "@/lib/data/org-lookups";
 import {
   parseContentCalendarText,
   matchClientByName,
-  matchWorkflowByCreative,
+  isValidDueDate,
 } from "@/lib/utils/content-calendar";
 import type { WorkflowStep } from "@/lib/types/database";
 import { checkCapacityForAssign } from "@/lib/actions/capacity-check";
@@ -22,7 +22,10 @@ export type ImportPreviewRow = {
   included: boolean;
   title: string;
   description: string;
+  /** yyyy-MM-dd, or empty when PDF date was not parseable */
   dueDate: string;
+  /** Original PDF date text when dueDate is empty */
+  dateRaw?: string;
   creative: string;
   clientName: string;
   stateId: string;
@@ -96,16 +99,14 @@ export async function parseCalendarPreview(
     }
 
     const supabase = await createClient();
-    const [{ data: clients }, { data: workflows }, { data: states }] =
-      await Promise.all([
-        supabase.from("clients").select("id, name").eq("org_id", profile.org_id),
-        supabase.from("workflows").select("id, name").eq("org_id", profile.org_id),
-        supabase
-          .from("task_states")
-          .select("id, is_terminal, position")
-          .eq("org_id", profile.org_id)
-          .order("position"),
-      ]);
+    const [{ data: clients }, { data: states }] = await Promise.all([
+      supabase.from("clients").select("id, name").eq("org_id", profile.org_id),
+      supabase
+        .from("task_states")
+        .select("id, is_terminal, position")
+        .eq("org_id", profile.org_id)
+        .order("position"),
+    ]);
 
     const openState =
       (states ?? []).find((s) => !s.is_terminal) ?? (states ?? [])[0];
@@ -114,7 +115,6 @@ export async function parseCalendarPreview(
     }
 
     const existing = matchClientByName(clientName, clients ?? []);
-    const wfList = workflows ?? [];
 
     const rows: ImportPreviewRow[] = drafts.map((d, i) => ({
       key: `row-${i}`,
@@ -122,11 +122,12 @@ export async function parseCalendarPreview(
       title: d.title,
       description: d.description,
       dueDate: d.dueDate,
+      ...(d.dateRaw ? { dateRaw: d.dateRaw } : {}),
       creative: d.creative,
       clientName: d.clientName,
       stateId: openState.id,
       assigneeId: "",
-      workflowId: matchWorkflowByCreative(d.creative, wfList) ?? "",
+      workflowId: "",
     }));
 
     return {
@@ -148,7 +149,8 @@ const importRowSchema = z.object({
   included: z.boolean(),
   title: z.string().min(1),
   description: z.string(),
-  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  dueDate: z.string(),
+  dateRaw: z.string().optional(),
   clientName: z.string().min(1),
   stateId: z.string().uuid(),
   assigneeId: z.string().uuid().optional().or(z.literal("")),
@@ -217,6 +219,16 @@ export async function importCalendarTasks(
 
   for (const row of selected) {
     try {
+      if (!isValidDueDate(row.dueDate)) {
+        rowErrors.push({
+          key: row.key,
+          message: row.dateRaw
+            ? `Set a due date (could not parse “${row.dateRaw}”)`
+            : "Set a due date before importing",
+        });
+        continue;
+      }
+
       if (row.assigneeId) {
         const scopeErr = await checkAssigneeScope(profile, row.assigneeId);
         if (scopeErr) {

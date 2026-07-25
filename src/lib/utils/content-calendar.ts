@@ -3,10 +3,17 @@
 export type CalendarDraft = {
   title: string;
   description: string;
-  dueDate: string; // yyyy-MM-dd
+  /** yyyy-MM-dd, or empty when the PDF date was not parseable */
+  dueDate: string;
+  /** Original date text from the PDF when dueDate could not be parsed */
+  dateRaw?: string;
   creative: string;
   clientName: string;
 };
+
+export function isValidDueDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
 
 const MONTHS: Record<string, number> = {
   jan: 1,
@@ -35,17 +42,6 @@ const MONTHS: Record<string, number> = {
   december: 12,
 };
 
-/** Creative types seen across Storycat calendars (order: longer names first). */
-export const CREATIVE_TYPES = [
-  "SM Poster",
-  "AI Video",
-  "MG Video",
-  "Reel",
-  "MG",
-] as const;
-
-const CREATIVE_ALT = CREATIVE_TYPES.map(escapeRegExp).join("|");
-
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -54,6 +50,7 @@ function escapeRegExp(s: string): string {
  * Parse calendar dates in either template style:
  * - `1 Aug 2026` / `15 Aug 2026` (Mangalya)
  * - `Jul 25, 2026` / `Aug 3, 2026` (Avansa)
+ * Yearless values like `July 7` are not guessed — caller leaves due date empty.
  */
 export function parseCalendarDate(raw: string): string | null {
   const s = raw.trim().replace(/,/g, "");
@@ -94,9 +91,15 @@ export function parseCalendarDate(raw: string): string | null {
   return null;
 }
 
-/** Date token used in row headers (both templates). */
-const DATE_TOKEN =
-  String.raw`(?:\d{1,2}\s+[A-Za-z]+\s+\d{4}|[A-Za-z]+\s+\d{1,2},?\s+\d{4})`;
+/** Month names only — avoids false dates like `Day 15` in special-day briefs. */
+const MONTH_TOKEN =
+  String.raw`(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)`;
+
+/** Date with year (main calendar rows). */
+const DATE_TOKEN = String.raw`(?:\d{1,2}\s+${MONTH_TOKEN}\s+\d{4}|${MONTH_TOKEN}\s+\d{1,2},?\s+\d{4})`;
+
+/** Date with optional year (special days often omit year). */
+const DATE_TOKEN_FLEX = String.raw`(?:\d{1,2}\s+${MONTH_TOKEN}\s+\d{4}|${MONTH_TOKEN}\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+${MONTH_TOKEN}|${MONTH_TOKEN}\s+\d{1,2})`;
 
 /** Extract short id from brief e.g. `SM 1`, `MG 2`, `Reel 1`, `AI 1`. */
 export function extractBriefId(brief: string, creative: string): string {
@@ -129,6 +132,11 @@ export function extractBriefId(brief: string, creative: string): string {
     const num = ai[0]!.match(/\d+/);
     return num ? `AI ${num[0]}` : ai[0]!;
   }
+  const post = brief.match(/\bPost\s*\d+\b/i);
+  if (post)
+    return post[0]!
+      .replace(/\s+/g, " ")
+      .replace(/^post\s*/i, "Post ");
   const first = brief.split("|")[0]?.trim() || brief.trim();
   if (first.length <= 40) return first;
   return first.slice(0, 37).trimEnd() + "…";
@@ -172,6 +180,91 @@ type RawRow = {
 };
 
 /**
+ * Split free-form creative + brief after a date token.
+ * Creative can be any short label (SM Poster, Carousel, TESTIMONIAL, Ai, …).
+ */
+export function splitCreativeAndBrief(
+  rest: string,
+  clientName: string
+): { creative: string; brief: string } | null {
+  const trimmed = rest.replace(/\s+/g, " ").trim();
+  if (!trimmed) return null;
+
+  const toBe = trimmed.match(
+    /^((?:[^\s|]+(?:\s+[^\s|]+){0,3}))\s+(To be given\b.*)$/i
+  );
+  if (toBe) {
+    return { creative: toBe[1]!.trim(), brief: toBe[2]!.trim() };
+  }
+
+  if (clientName && clientName !== "Unknown Client") {
+    const re = new RegExp(
+      `^(.+?)\\s+(${escapeRegExp(clientName)}\\b.*)$`,
+      "i"
+    );
+    const m = trimmed.match(re);
+    if (m) {
+      const creative = m[1]!.trim();
+      const words = creative.split(/\s+/).filter(Boolean);
+      if (words.length >= 1 && words.length <= 4) {
+        return { creative, brief: m[2]!.trim() };
+      }
+    }
+  }
+
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (trimmed.includes("|") && words.length >= 2) {
+    // Prefer short creatives (1–2 words). Expand to 2 when the second
+    // token is a type word (Poster, Video, …) so "SM Poster | …" stays intact.
+    const maxN = Math.min(4, words.length - 1);
+    for (let n = 1; n <= maxN; n++) {
+      if (
+        n === 1 &&
+        maxN >= 2 &&
+        /^(poster|video|carousel|reel)$/i.test(words[1]!)
+      ) {
+        continue;
+      }
+      const creative = words.slice(0, n).join(" ");
+      const brief = words.slice(n).join(" ");
+      const beforePipe = brief.split("|")[0]?.trim() ?? "";
+      if (brief.includes("|") && beforePipe.length > 0) {
+        return { creative, brief };
+      }
+    }
+  }
+
+  if (words.length >= 2) {
+    const n = defaultCreativeWordCount(words);
+    return {
+      creative: words.slice(0, n).join(" "),
+      brief: words.slice(n).join(" "),
+    };
+  }
+
+  if (words.length === 1) {
+    return { creative: words[0]!, brief: words[0]! };
+  }
+
+  return null;
+}
+
+/** Guess creative length when brief has no client name / pipe cue. */
+function defaultCreativeWordCount(words: string[]): number {
+  if (words.length >= 2 && /^(poster|video|carousel|reel)$/i.test(words[1]!)) {
+    return 2;
+  }
+  if (
+    words.length >= 3 &&
+    /^(ai|mg|sm)$/i.test(words[0]!) &&
+    /^(video|poster|carousel)$/i.test(words[1]!)
+  ) {
+    return 2;
+  }
+  return 1;
+}
+
+/**
  * Collapse PDF text into calendar drafts.
  * Supports Mangalya-style and Avansa-style Storycat calendars.
  */
@@ -189,38 +282,27 @@ export function parseContentCalendarText(rawText: string): {
   const mainText = specialIdx >= 0 ? text.slice(0, specialIdx) : text;
   const specialText = specialIdx >= 0 ? text.slice(specialIdx) : "";
 
-  const mainRows = parseNumberedRows(mainText);
-  for (const row of mainRows) {
-    const dueDate = parseCalendarDate(row.dateRaw);
+  function pushRow(row: RawRow, kind: "date" | "special-day date") {
+    const dueDate = parseCalendarDate(row.dateRaw) ?? "";
     if (!dueDate) {
-      errors.push(`Could not parse date: ${row.dateRaw}`);
-      continue;
+      errors.push(`Could not parse ${kind}: ${row.dateRaw}`);
     }
     const brief = row.brief.replace(/\s+/g, " ").trim();
     drafts.push({
       title: buildTaskTitle(row.creative, brief),
       description: brief,
       dueDate,
+      ...(dueDate ? {} : { dateRaw: row.dateRaw }),
       creative: row.creative,
       clientName,
     });
   }
 
-  const specialRows = parseSpecialDayRows(specialText);
-  for (const row of specialRows) {
-    const dueDate = parseCalendarDate(row.dateRaw);
-    if (!dueDate) {
-      errors.push(`Could not parse special-day date: ${row.dateRaw}`);
-      continue;
-    }
-    const brief = row.brief.replace(/\s+/g, " ").trim();
-    drafts.push({
-      title: buildTaskTitle(row.creative, brief),
-      description: brief,
-      dueDate,
-      creative: row.creative,
-      clientName,
-    });
+  for (const row of parseNumberedRows(mainText, clientName)) {
+    pushRow(row, "date");
+  }
+  for (const row of parseSpecialDayRows(specialText, clientName)) {
+    pushRow(row, "special-day date");
   }
 
   if (drafts.length === 0) {
@@ -232,83 +314,78 @@ export function parseContentCalendarText(rawText: string): {
   return { clientName, drafts, errors };
 }
 
-function parseNumberedRows(text: string): RawRow[] {
+function parseNumberedRows(text: string, clientName: string): RawRow[] {
   const rows: RawRow[] = [];
-  // `1 1 Aug 2026 SM Poster …` or `1 Jul 25, 2026 Reel …` or `5 Aug 6, 2026 MG Video …`
+  // `1 1 Aug 2026 …` or `1 Jul 25, 2026 …` — creative is free-form after the date
   const rowStart = new RegExp(
-    String.raw`\b(\d{1,2})\s+(${DATE_TOKEN})\s+(${CREATIVE_ALT})\s+`,
+    String.raw`\b(\d{1,2})\s+(${DATE_TOKEN})\s+`,
     "gi"
   );
 
   const starts: {
     matchIndex: number;
     matchLen: number;
-    no: string;
     date: string;
-    creative: string;
   }[] = [];
   let m: RegExpExecArray | null;
   while ((m = rowStart.exec(text)) !== null) {
     starts.push({
       matchIndex: m.index,
       matchLen: m[0].length,
-      no: m[1]!,
       date: m[2]!,
-      creative: m[3]!,
     });
   }
 
   for (let i = 0; i < starts.length; i++) {
     const cur = starts[i]!;
     const next = starts[i + 1];
-    const briefStart = cur.matchIndex + cur.matchLen;
-    const briefEnd = next ? next.matchIndex : text.length;
-    let brief = text.slice(briefStart, briefEnd);
-    brief = brief
+    const restStart = cur.matchIndex + cur.matchLen;
+    const restEnd = next ? next.matchIndex : text.length;
+    let rest = text.slice(restStart, restEnd);
+    rest = rest
       .replace(/\s*--\s*\d+\s+of\s+\d+\s*--\s*/gi, " ")
       .replace(/\bSPECIAL\s+DAYS\b[\s\S]*/i, "")
       .replace(/\s+/g, " ")
       .trim();
-    rows.push({ dateRaw: cur.date, creative: cur.creative, brief });
+    const split = splitCreativeAndBrief(rest, clientName);
+    if (!split) continue;
+    rows.push({
+      dateRaw: cur.date,
+      creative: split.creative,
+      brief: split.brief,
+    });
   }
 
   return rows;
 }
 
-function parseSpecialDayRows(text: string): RawRow[] {
+function parseSpecialDayRows(text: string, clientName: string): RawRow[] {
   const rows: RawRow[] = [];
   if (!text) return rows;
   const body = text.replace(/^\s*SPECIAL\s+DAYS\s*/i, "");
   // Optional leading index: `1 15 Aug 2026 SM Poster Independence Day`
+  // or yearless: `1 July 7 Sm poster World chocolate day`
   const re = new RegExp(
-    String.raw`(?:\b\d{1,2}\s+)?(${DATE_TOKEN})\s+(${CREATIVE_ALT})\s+(.+?)(?=\s+(?:\d{1,2}\s+)?(?:${DATE_TOKEN})\s+(?:${CREATIVE_ALT})\b|\s+Storycat\b|\s*--\s*\d+\s+of\s+\d+|--\s*$|$)`,
+    String.raw`(?:\b\d{1,2}\s+)?(${DATE_TOKEN_FLEX})\s+(.+?)(?=\s+(?:\d{1,2}\s+)?(?:${DATE_TOKEN_FLEX})\s+\S|\s+Storycat\b|\s*--\s*\d+\s+of\s+\d+|--\s*$|$)`,
     "gi"
   );
   let m: RegExpExecArray | null;
   while ((m = re.exec(body)) !== null) {
-    const brief = m[3]!
+    let rest = m[2]!
       .replace(/\n/g, " ")
       .replace(/\s+/g, " ")
       .replace(/\bStorycat\b.*/i, "")
       .trim();
-    if (!brief) continue;
+    if (!rest) continue;
+    const split = splitCreativeAndBrief(rest, clientName);
+    if (!split?.brief) continue;
     rows.push({
       dateRaw: m[1]!,
-      creative: m[2]!,
-      brief,
+      creative: split.creative,
+      brief: split.brief,
     });
   }
   return rows;
-}
-
-/** Suggest workflow id by matching creative name (case-insensitive). */
-export function matchWorkflowByCreative(
-  creative: string,
-  workflows: { id: string; name: string }[]
-): string | null {
-  const c = creative.trim().toLowerCase();
-  const hit = workflows.find((w) => w.name.trim().toLowerCase() === c);
-  return hit?.id ?? null;
 }
 
 /** Case-insensitive client name match. */

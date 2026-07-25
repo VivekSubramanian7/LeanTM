@@ -7,7 +7,10 @@ import {
   importCalendarTasks,
   type ImportPreviewRow,
 } from "@/lib/actions/import-calendar";
-import { matchClientByName } from "@/lib/utils/content-calendar";
+import {
+  isValidDueDate,
+  matchClientByName,
+} from "@/lib/utils/content-calendar";
 import type { Client, Profile, TaskState } from "@/lib/types/database";
 import type { WorkflowWithSteps } from "@/lib/data/org-lookups";
 import { Button } from "@/components/ui/button";
@@ -313,9 +316,24 @@ export function ImportCalendarDialog({
                           type="date"
                           value={row.dueDate}
                           onChange={(e) =>
-                            updateRow(row.key, { dueDate: e.target.value })
+                            updateRow(row.key, {
+                              dueDate: e.target.value,
+                              ...(e.target.value ? { dateRaw: undefined } : {}),
+                            })
+                          }
+                          className={
+                            !isValidDueDate(row.dueDate)
+                              ? "border-orange-500 bg-orange-50 text-orange-950 focus-visible:border-orange-500 focus-visible:ring-orange-500/40 dark:bg-orange-950/30"
+                              : undefined
                           }
                         />
+                        {!isValidDueDate(row.dueDate) && (
+                          <p className="text-[11px] text-orange-700">
+                            {row.dateRaw
+                              ? `Unparsed date from PDF: “${row.dateRaw}” — pick a date`
+                              : "Due date required"}
+                          </p>
+                        )}
                       </div>
                       <div className="space-y-1">
                         <Label className="text-xs">Client name</Label>
